@@ -23,6 +23,13 @@
         {{ error_message }}
     </article>
     {% endif %}
+    {% if item_validation_errors %}
+    <ul class="liquidacion-item-errors" role="alert">
+        {% for item in req.items if item.id in item_validation_errors %}
+        <li>{{ item_validation_errors[item.id] }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
     {% if difference_confirmation_required %}
     <article class="alert alert-warning" role="alert">
         {{ difference_warning_message or 'La liquidacion presenta diferencias respecto a lo esperado. Revisa los datos y confirma si deseas continuar.' }}
@@ -39,6 +46,9 @@
     </article>
     <article class="liquidacion-inline-error liquidacion-inline-error-client liquidacion-inline-error-decimal" role="alert" data-decimal-error hidden>
         Hay items con decimales no permitidos. Solo los concentrados autorizados aceptan fracciones.
+    </article>
+    <article class="liquidacion-inline-error liquidacion-inline-error-mode" role="alert" data-mode-error hidden>
+        <span data-mode-error-text></span>
     </article>
     <form method="POST" action="/liquidar/{{ req.id }}" data-liquidacion-form>
         <div class="table-wrap">
@@ -75,11 +85,12 @@
                             <input type="hidden" name="mode_{{ item.id }}" value="{{ item.default_mode }}" data-mode>
                             <span class="liquidacion-type-lock">{{ item.default_mode }}</span>
                             {% else %}
-                            <select name="mode_{{ item.id }}" data-mode>
+                            <select name="mode_{{ item.id }}" data-mode required aria-label="Tipo de {{ item.descripcion }}">
                                 <option value="" {% if not resolved_mode %}selected{% endif %}>Seleccionar...</option>
                                 <option value="RETORNABLE" {% if resolved_mode == 'RETORNABLE' %}selected{% endif %}>RETORNABLE</option>
                                 <option value="CONSUMIBLE" {% if resolved_mode == 'CONSUMIBLE' %}selected{% endif %}>CONSUMIBLE</option>
                             </select>
+                            <small class="hint-incomplete" data-mode-hint hidden>Selecciona RETORNABLE o CONSUMIBLE para este artículo.</small>
                             {% endif %}
                         </td>
                         <td data-delivered="{{ item.cantidad_entregada }}">{{ item.cantidad_entregada }}</td>
@@ -159,6 +170,14 @@
         return numbersEqual(value, Math.round(value));
     }
 
+    const LIQUIDATION_MODES = ["RETORNABLE", "CONSUMIBLE"];
+
+    // Modo vacío o desconocido: no se asume RETORNABLE; el artículo queda pendiente.
+    function readMode(row) {
+        const field = row.querySelector("[data-mode]");
+        return (field?.value || "").trim().toUpperCase();
+    }
+
     function recalcRow(row) {
         const deliveredCell = row.querySelector("[data-delivered]");
         const delivered = parseNum(deliveredCell.dataset.delivered);
@@ -166,54 +185,72 @@
         const used = inputNum(row, "input[name^='qty_used_']");
         const notUsed = inputNum(row, "input[name^='qty_not_used_']");
         const allowsDecimal = row.dataset.permiteDecimal === "true";
-        const mode = (row.querySelector("[data-mode]")?.value || "RETORNABLE").toUpperCase();
+        const mode = readMode(row);
+        const modePending = !LIQUIDATION_MODES.includes(mode);
         const contextoOperacion = (row.dataset.contextoOperacion || "").toLowerCase() || "reposicion";
-        const expectedReturn = (mode === "CONSUMIBLE" || contextoOperacion === "instalacion_inicial")
-            ? notUsed
-            : used + notUsed;
         const ocupo = used + notUsed;
-        const diferencia = expectedReturn - returned;
         const coverageOk = numbersEqual(ocupo, delivered);
-        const retornoExtraRetornable = mode === "RETORNABLE" && returned > ocupo;
         const integerOk = allowsDecimal
             ? true
             : [returned, used, notUsed].every((value) => isWholeNumber(value));
+        const retornoExtraRetornable = mode === "RETORNABLE" && returned > ocupo;
 
         const deltaCell = row.querySelector("[data-delta]");
         const expectedCell = row.querySelector("[data-expected-return]");
         const hint = row.querySelector("[data-incomplete-hint]");
-        deltaCell.textContent = formatNum(diferencia);
-        expectedCell.textContent = `Esperado regrese: ${formatNum(expectedReturn)}`;
+        const modeHint = row.querySelector("[data-mode-hint]");
 
-        deltaCell.classList.remove("delta-warn", "delta-danger");
-        if (diferencia !== 0) {
-            deltaCell.classList.add("delta-warn");
-        }
-        if (diferencia < 0) {
-            deltaCell.classList.add("delta-danger");
+        if (modePending) {
+            // Sin clasificación no hay retorno esperado ni diferencia calculables.
+            deltaCell.textContent = "Pendiente";
+            expectedCell.textContent = "Esperado regrese: pendiente de tipo";
+            deltaCell.classList.remove("delta-warn", "delta-danger");
+        } else {
+            const expectedReturn = (mode === "CONSUMIBLE" || contextoOperacion === "instalacion_inicial")
+                ? notUsed
+                : used + notUsed;
+            const diferencia = expectedReturn - returned;
+            deltaCell.textContent = formatNum(diferencia);
+            expectedCell.textContent = `Esperado regrese: ${formatNum(expectedReturn)}`;
+            deltaCell.classList.remove("delta-warn", "delta-danger");
+            if (diferencia !== 0) {
+                deltaCell.classList.add("delta-warn");
+            }
+            if (diferencia < 0) {
+                deltaCell.classList.add("delta-danger");
+            }
         }
 
         row.classList.toggle("row-incomplete", !coverageOk);
+        row.classList.toggle("row-mode-pending", modePending);
         row.classList.toggle("row-return-invalid", false);
         row.classList.toggle("row-decimal-invalid", !integerOk);
-        let reason = null;
-        if (hint) {
-            if (!integerOk) {
-                reason = "decimal";
-                hint.textContent = "Este item solo permite cantidades enteras en liquidacion.";
-                hint.hidden = false;
-            } else if (!coverageOk) {
-                reason = "coverage";
-                hint.textContent = `Falta distribuir entregado: Entregado ${formatNum(delivered)}, Usado+No usado ${formatNum(ocupo)}`;
-                hint.hidden = false;
-            } else if (retornoExtraRetornable) {
-                hint.textContent = `Advertencia: en retornable, Regresa supera la cobertura. Regresa ${formatNum(returned)}, Cobertura ${formatNum(ocupo)}. Se guardara con alerta.`;
-                hint.hidden = false;
-            } else {
-                hint.hidden = true;
-            }
+        if (modeHint) {
+            modeHint.hidden = !modePending;
         }
-        return { isInvalid: !integerOk || !coverageOk, reason };
+
+        // Cada tipo de error se evalúa por separado para que uno no oculte otro.
+        if (hint) {
+            const messages = [];
+            if (!integerOk) {
+                messages.push("Este item solo permite cantidades enteras en liquidacion.");
+            }
+            if (!coverageOk) {
+                messages.push(`Falta distribuir entregado: Entregado ${formatNum(delivered)}, Usado+No usado ${formatNum(ocupo)}`);
+            }
+            if (coverageOk && integerOk && retornoExtraRetornable) {
+                messages.push(`Advertencia: en retornable, Regresa supera la cobertura. Regresa ${formatNum(returned)}, Cobertura ${formatNum(ocupo)}. Se guardara con alerta.`);
+            }
+            hint.textContent = messages.join(" ");
+            hint.hidden = messages.length === 0;
+        }
+        return {
+            isInvalid: modePending || !integerOk || !coverageOk,
+            modePending,
+            decimalInvalid: !integerOk,
+            coverageInvalid: !coverageOk,
+            itemName: row.querySelector(".liquidacion-item-name")?.textContent.trim() || "Artículo",
+        };
     }
 
     function bindLiquidacion() {
@@ -221,6 +258,8 @@
         const submitButton = document.querySelector("[data-liquidacion-submit]");
         const globalError = document.querySelector("[data-client-error]");
         const decimalError = document.querySelector("[data-decimal-error]");
+        const modeError = document.querySelector("[data-mode-error]");
+        const modeErrorText = document.querySelector("[data-mode-error-text]");
         const getRows = () => Array.from(document.querySelectorAll("[data-liquidacion-row]"));
         let evaluateTimer = null;
 
@@ -237,10 +276,20 @@
         const evaluateAllRows = () => {
             const results = getRows().map((row) => recalcRow(row));
             const hasInvalid = results.some((result) => result.isInvalid);
-            const hasDecimalInvalid = results.some((result) => result.reason === "decimal");
-            const hasOtherInvalid = results.some((result) => result.isInvalid && result.reason !== "decimal");
-            if (globalError) globalError.hidden = !hasOtherInvalid;
+            const hasDecimalInvalid = results.some((result) => result.decimalInvalid);
+            const hasCoverageInvalid = results.some((result) => result.coverageInvalid);
+            const pending = results.filter((result) => result.modePending);
+            if (globalError) globalError.hidden = !hasCoverageInvalid;
             if (decimalError) decimalError.hidden = !hasDecimalInvalid;
+            if (modeError) {
+                modeError.hidden = pending.length === 0;
+                if (modeErrorText && pending.length > 0) {
+                    const names = pending.map((result) => result.itemName).join(", ");
+                    modeErrorText.textContent =
+                        `Falta clasificar ${pending.length} artículo(s) como RETORNABLE o CONSUMIBLE: ${names}. ` +
+                        "Selecciona su tipo en la columna Tipo para poder liquidar.";
+                }
+            }
             if (submitButton) submitButton.disabled = hasInvalid;
             return hasInvalid;
         };
@@ -274,6 +323,9 @@
             form.addEventListener("submit", (event) => {
                 if (evaluateAllRows()) {
                     event.preventDefault();
+                    const firstPending = getRows().find((row) => recalcRow(row).modePending);
+                    const focusTarget = firstPending?.querySelector("[data-mode]:not([type='hidden'])");
+                    if (focusTarget) focusTarget.focus();
                 }
             });
         }

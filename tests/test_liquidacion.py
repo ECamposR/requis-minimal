@@ -1781,3 +1781,386 @@ def test_home_cards_trata_no_entregada_como_requisicion_finalizada(db_session: S
     assert cards["Todas Mis Requisiciones"] == 1
     assert cards["Requisiciones Pendientes"] == 0
     assert cards["Requisiciones Finalizadas"] == 1
+
+
+# --- Regresión: clasificación obligatoria y conservación de datos (incidencia REQ-1844) ---
+
+
+def _agregar_items(db_session: Session, req: Requisicion, filas: list[tuple[str, float]]) -> None:
+    for descripcion, cantidad in filas:
+        db_session.add(
+            Item(
+                requisicion_id=req.id,
+                descripcion=descripcion,
+                cantidad=cantidad,
+                cantidad_entregada=cantidad,
+                unidad="unidad",
+            )
+        )
+    db_session.commit()
+    db_session.refresh(req)
+
+
+def _item_por_descripcion(req: Requisicion, descripcion: str) -> Item:
+    return next(item for item in req.items if item.descripcion == descripcion)
+
+
+def _payload_liquidacion(req: Requisicion, valores: dict[str, dict[str, str]], *, password: str = "pass123") -> dict[str, str]:
+    """valores: descripcion -> {returned, used, not_used, mode, note}. mode "" = sin seleccion."""
+    data = {
+        "prokey_ref": "",
+        "liquidation_comment": "Comentario general de prueba",
+        "bodega_password": password,
+        "confirmar_diferencias": "0",
+    }
+    for item in req.items:
+        v = valores[item.descripcion]
+        data[f"qty_returned_{item.id}"] = v["returned"]
+        data[f"qty_used_{item.id}"] = v["used"]
+        data[f"qty_not_used_{item.id}"] = v["not_used"]
+        data[f"mode_{item.id}"] = v.get("mode", "")
+        data[f"note_{item.id}"] = v.get("note", "")
+    return data
+
+
+TRES_ARTICULOS = [
+    ("CONCENTRADO SHF", 4),          # catalogo: tipo bloqueado CONSUMIBLE, decimal permitido
+    ("SHF - CUERPO - 2026", 4),      # sin clasificacion automatica: requiere seleccion manual
+    ("Articulo Final Prueba", 4),    # sin clasificacion automatica, con seleccion valida
+]
+
+
+def _req_tres_articulos(db_session: Session) -> Requisicion:
+    req = create_req_entregada(db_session, cantidad=TRES_ARTICULOS[0][1], descripcion=TRES_ARTICULOS[0][0])
+    _agregar_items(db_session, req, TRES_ARTICULOS[1:])
+    return req
+
+
+@pytest.mark.anyio
+async def test_modo_vacio_en_articulo_intermedio_rechaza_e_identifica_articulo(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    shf = _item_por_descripcion(req, "CONCENTRADO SHF")
+    cuerpo = _item_por_descripcion(req, "SHF - CUERPO - 2026")
+    final = _item_por_descripcion(req, "Articulo Final Prueba")
+
+    data = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1", "mode": "CONSUMIBLE"},
+            "SHF - CUERPO - 2026": {"returned": "2", "used": "2", "not_used": "2", "mode": "", "note": "nota intermedia"},
+            "Articulo Final Prueba": {"returned": "4", "used": "1", "not_used": "3", "mode": "RETORNABLE", "note": "nota final"},
+        },
+    )
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 200
+    assert response.context["item_incompletos"] == [cuerpo.id]
+    mensaje = response.context["item_validation_errors"][cuerpo.id]
+    assert "SHF - CUERPO - 2026" in mensaje
+    assert "RETORNABLE o CONSUMIBLE" in mensaje
+
+    valores = response.context["liquidacion_values"]
+    assert valores[shf.id]["mode"] == "CONSUMIBLE"
+    assert valores[shf.id]["qty_used"] == "3"
+    assert valores[cuerpo.id]["qty_returned"] == "2"
+    assert valores[cuerpo.id]["note"] == "nota intermedia"
+    assert valores[final.id]["qty_returned"] == "4"
+    assert valores[final.id]["mode"] == "RETORNABLE"
+    assert valores[final.id]["note"] == "nota final"
+    assert response.context["liquidacion_meta"]["liquidation_comment"] == "Comentario general de prueba"
+
+    db_session.refresh(req)
+    assert req.estado == "entregada"
+    assert req.liquidated_at is None
+    assert all(item.liquidation_mode is None for item in req.items)
+
+
+@pytest.mark.anyio
+async def test_varios_articulos_sin_clasificacion_se_listan_todos(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    cuerpo = _item_por_descripcion(req, "SHF - CUERPO - 2026")
+    final = _item_por_descripcion(req, "Articulo Final Prueba")
+
+    data = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1"},
+            "SHF - CUERPO - 2026": {"returned": "2", "used": "2", "not_used": "2", "mode": ""},
+            "Articulo Final Prueba": {"returned": "2", "used": "2", "not_used": "2", "mode": ""},
+        },
+    )
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 200
+    assert set(response.context["item_incompletos"]) == {cuerpo.id, final.id}
+    assert "SHF - CUERPO - 2026" in response.context["item_validation_errors"][cuerpo.id]
+    assert "Articulo Final Prueba" in response.context["item_validation_errors"][final.id]
+    db_session.refresh(req)
+    assert req.estado == "entregada"
+
+
+@pytest.mark.anyio
+async def test_modo_invalido_enviado_directamente_se_rechaza(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    cuerpo = _item_por_descripcion(req, "SHF - CUERPO - 2026")
+
+    data = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1"},
+            "SHF - CUERPO - 2026": {"returned": "4", "used": "0", "not_used": "4", "mode": "OTRO"},
+            "Articulo Final Prueba": {"returned": "4", "used": "0", "not_used": "4", "mode": "RETORNABLE"},
+        },
+    )
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 200
+    assert response.context["item_incompletos"] == [cuerpo.id]
+    assert "tipo no válido" in response.context["item_validation_errors"][cuerpo.id]
+    db_session.refresh(req)
+    assert req.estado == "entregada"
+
+
+@pytest.mark.anyio
+async def test_error_numerico_intermedio_conserva_articulos_posteriores(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    cuerpo = _item_por_descripcion(req, "SHF - CUERPO - 2026")
+    final = _item_por_descripcion(req, "Articulo Final Prueba")
+
+    data = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1", "mode": "CONSUMIBLE", "note": "shf"},
+            "SHF - CUERPO - 2026": {"returned": "2", "used": "-1", "not_used": "5", "mode": "CONSUMIBLE", "note": "negativo"},
+            "Articulo Final Prueba": {"returned": "4", "used": "1", "not_used": "3", "mode": "RETORNABLE", "note": "final"},
+        },
+    )
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 200
+    assert response.context["item_incompletos"] == [cuerpo.id]
+    assert "no puede ser negativo" in response.context["item_validation_errors"][cuerpo.id]
+    valores = response.context["liquidacion_values"]
+    assert len(valores) == 3
+    assert valores[final.id] == {"qty_returned": "4", "qty_used": "1", "qty_not_used": "3", "mode": "RETORNABLE", "note": "final"}
+
+
+@pytest.mark.anyio
+async def test_decimal_no_permitido_en_intermedio_conserva_posteriores(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    cuerpo = _item_por_descripcion(req, "SHF - CUERPO - 2026")
+    final = _item_por_descripcion(req, "Articulo Final Prueba")
+
+    data = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1"},
+            "SHF - CUERPO - 2026": {"returned": "1.5", "used": "2", "not_used": "2", "mode": "CONSUMIBLE"},
+            "Articulo Final Prueba": {"returned": "4", "used": "1", "not_used": "3", "mode": "RETORNABLE", "note": "final"},
+        },
+    )
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 200
+    assert response.context["item_incompletos"] == [cuerpo.id]
+    assert "solo permite cantidades enteras" in response.context["item_validation_errors"][cuerpo.id]
+    assert response.context["liquidacion_values"][final.id]["note"] == "final"
+
+
+@pytest.mark.anyio
+async def test_contrasena_no_aparece_en_contexto_ni_html_tras_error(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+
+    data = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1", "mode": "CONSUMIBLE"},
+            "SHF - CUERPO - 2026": {"returned": "2", "used": "2", "not_used": "2", "mode": ""},
+            "Articulo Final Prueba": {"returned": "4", "used": "0", "not_used": "4", "mode": "RETORNABLE"},
+        },
+        password="ClaveSecretaXyz",
+    )
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 200
+    assert "ClaveSecretaXyz" not in str(response.context["liquidacion_values"])
+    assert "ClaveSecretaXyz" not in str(response.context["liquidacion_meta"])
+    assert "ClaveSecretaXyz" not in response.body.decode("utf-8")
+
+
+@pytest.mark.anyio
+async def test_liquidar_correctamente_tras_seleccionar_modo_valido(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    cuerpo = _item_por_descripcion(req, "SHF - CUERPO - 2026")
+
+    fallido = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1"},
+            "SHF - CUERPO - 2026": {"returned": "4", "used": "0", "not_used": "4", "mode": ""},
+            "Articulo Final Prueba": {"returned": "4", "used": "0", "not_used": "4", "mode": "RETORNABLE"},
+        },
+    )
+    primera = await liquidar_guardar(req.id, DummyRequest(fallido), current_user=bodega, db=db_session)
+    assert primera.status_code == 200
+    db_session.refresh(req)
+    assert req.estado == "entregada"
+
+    correcto = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1", "mode": "CONSUMIBLE"},
+            "SHF - CUERPO - 2026": {"returned": "4", "used": "0", "not_used": "4", "mode": "RETORNABLE"},
+            "Articulo Final Prueba": {"returned": "4", "used": "0", "not_used": "4", "mode": "RETORNABLE"},
+        },
+    )
+    segunda = await liquidar_guardar(req.id, DummyRequest(correcto), current_user=bodega, db=db_session)
+
+    assert segunda.status_code == 303
+    db_session.refresh(req)
+    assert req.estado == "pendiente_prokey"
+    assert _item_por_descripcion(req, "SHF - CUERPO - 2026").liquidation_mode == "RETORNABLE"
+
+
+@pytest.mark.anyio
+async def test_tipo_bloqueado_por_catalogo_no_se_modifica_desde_el_post(db_session: Session):
+    db_session.add(CatalogoItem(nombre="BOTELLA BLOQUEADA PRUEBA", activo=True, tipo_item="RETORNABLE"))
+    db_session.commit()
+    req = create_req_entregada(db_session, cantidad=2, descripcion="BOTELLA BLOQUEADA PRUEBA")
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    item = get_item(db_session, req)
+
+    # Un POST manipulado intenta cambiar el tipo a CONSUMIBLE: el catalogo manda.
+    # Con RETORNABLE el retorno esperado es used+not_used = 2, por lo que la liquidacion debe cuadrar.
+    data = {
+        "prokey_ref": "",
+        "liquidation_comment": "",
+        "bodega_password": "pass123",
+        "confirmar_diferencias": "0",
+        f"qty_returned_{item.id}": "2",
+        f"qty_used_{item.id}": "1",
+        f"qty_not_used_{item.id}": "1",
+        f"mode_{item.id}": "CONSUMIBLE",
+        f"note_{item.id}": "",
+    }
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 303
+    db_session.refresh(item)
+    assert item.liquidation_mode == "RETORNABLE"
+
+
+@pytest.mark.anyio
+async def test_get_formulario_marca_seleccion_de_tipo_obligatoria(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    cuerpo = _item_por_descripcion(req, "SHF - CUERPO - 2026")
+
+    response = liquidar_form(req.id, DummyRequest({}), current_user=bodega, db=db_session)
+
+    html = response.body.decode("utf-8")
+    assert f'name="mode_{cuerpo.id}" data-mode required' in html
+    assert "data-mode-error" in html
+    assert "data-mode-hint" in html
+
+
+@pytest.mark.anyio
+async def test_error_en_ultimo_articulo_no_escribe_ningun_articulo(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    final = _item_por_descripcion(req, "Articulo Final Prueba")
+
+    data = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1", "mode": "CONSUMIBLE"},
+            "SHF - CUERPO - 2026": {"returned": "4", "used": "0", "not_used": "4", "mode": "RETORNABLE"},
+            "Articulo Final Prueba": {"returned": "4", "used": "2", "not_used": "1", "mode": ""},
+        },
+    )
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 200
+    assert response.context["item_incompletos"] == [final.id]
+    db_session.refresh(req)
+    assert req.estado == "entregada"
+    assert req.liquidated_at is None
+    assert all(item.liquidation_mode is None and item.qty_used is None for item in req.items)
+
+
+@pytest.mark.anyio
+async def test_tipo_pendiente_y_cobertura_incorrecta_se_muestran_juntos(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    cuerpo = _item_por_descripcion(req, "SHF - CUERPO - 2026")
+
+    data = _payload_liquidacion(
+        req,
+        {
+            "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1", "mode": "CONSUMIBLE"},
+            "SHF - CUERPO - 2026": {"returned": "2", "used": "2", "not_used": "1", "mode": ""},
+            "Articulo Final Prueba": {"returned": "4", "used": "1", "not_used": "3", "mode": "RETORNABLE"},
+        },
+    )
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 200
+    mensaje = response.context["item_validation_errors"][cuerpo.id]
+    assert "requiere que selecciones su tipo" in mensaje
+    assert "Debes distribuir" in mensaje
+
+
+@pytest.mark.anyio
+async def test_contrasena_incorrecta_conserva_valores_y_no_escribe(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+
+    datos = {
+        "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1", "mode": "CONSUMIBLE", "note": "nota shf"},
+        "SHF - CUERPO - 2026": {"returned": "4", "used": "2", "not_used": "2", "mode": "RETORNABLE", "note": "nota cuerpo"},
+        "Articulo Final Prueba": {"returned": "4", "used": "1", "not_used": "3", "mode": "RETORNABLE", "note": "nota final"},
+    }
+    data = _payload_liquidacion(req, datos, password="ContrasenaIncorrectaXyz")
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+
+    assert response.status_code == 200
+    assert response.context["error_message"] == "La contrasena no es correcta"
+    valores = response.context["liquidacion_values"]
+    assert [valores[item.id]["note"] for item in req.items] == ["nota shf", "nota cuerpo", "nota final"]
+    assert "ContrasenaIncorrectaXyz" not in response.body.decode("utf-8")
+    db_session.refresh(req)
+    assert req.estado == "entregada"
+    assert req.liquidated_at is None
+    assert all(item.liquidation_mode is None and item.qty_used is None for item in req.items)
+
+
+@pytest.mark.anyio
+async def test_nombre_de_articulo_se_escapa_en_mensaje_de_error(db_session: Session):
+    req = create_req_entregada(db_session, cantidad=2, descripcion="<img src=x onerror=alert(1)>")
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    item = req.items[0]
+
+    data = {
+        "prokey_ref": "",
+        "liquidation_comment": "",
+        "bodega_password": "pass123",
+        "confirmar_diferencias": "0",
+        f"qty_returned_{item.id}": "2",
+        f"qty_used_{item.id}": "1",
+        f"qty_not_used_{item.id}": "1",
+        f"mode_{item.id}": "",
+        f"note_{item.id}": "",
+    }
+    response = await liquidar_guardar(req.id, DummyRequest(data), current_user=bodega, db=db_session)
+    html = response.body.decode("utf-8")
+
+    assert response.status_code == 200
+    assert "<img src=x onerror=alert(1)>" not in html
+    assert "&lt;img src=x onerror=alert(1)&gt;" in html

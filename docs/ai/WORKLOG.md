@@ -4978,3 +4978,48 @@
   - pendiente de compilacion/pruebas al cierre de la tarea
 - Resultado:
   - la operacion de bodega ya puede enterarse de nuevas requisiciones aprobadas sin depender de `F5` ni cambio de vista, manteniendo un costo bajo mediante polling controlado.
+
+## 2026-12-11 | tool: Claude Code
+- Objetivo: corregir la liquidacion cuando un articulo sin clasificacion automatica (REQ-1844, `SHF - CUERPO - 2026`) queda sin tipo: el frontend permitia enviar, el backend respondia "Modo de liquidacion invalido" sin identificar el articulo y se perdian los datos de los articulos posteriores.
+- Tareas: `FIX-LIQ-01`
+- Diagnostico: confirmado contra el codigo local. Selector sin `required`; `recalcRow()` usaba fallback a RETORNABLE; `evaluateAllRows()` ignoraba el modo; `liquidar_guardar()` retornaba de forma anticipada y el resto de articulos nunca entraba en `liquidacion_values`.
+- Cambios:
+  - `app/main.py` (`liquidar_guardar`): captura de todos los valores antes de validar; errores acumulados por articulo en `item_incompletos` / `item_validation_errors`; mensajes distintos para modo vacio y modo invalido; sin retornos anticipados. Reglas de cobertura, diferencias, contrasena y estados sin cambios.
+  - `templates/liquidar.html`: selector `required`; sin fallback a RETORNABLE; fila pendiente sin diferencia calculada ("Pendiente"); aviso global con cantidad y nombres; lista de errores por articulo tras el POST; boton Liquidar deshabilitado mientras haya pendientes; reevaluacion en cambios y comprobacion en submit con foco en el primer pendiente.
+  - `static/theme.css`: estilos de fila pendiente y aviso de clasificacion, reutilizando las clases de error existentes.
+  - `tests/test_liquidacion.py`: 9 pruebas nuevas (articulo intermedio sin modo, varios sin modo, modo invalido por POST, error numerico y decimal en intermedio sin perdida de datos, contrasena fuera de contexto y HTML, liquidacion correcta tras corregir, tipo bloqueado por catalogo, GET con seleccion obligatoria).
+  - `docs/ai/DECISIONS.md`: ADR-012.
+- Validacion:
+  - `py_compile app/main.py` OK.
+  - Pruebas nuevas: 9/9 pasan con el cambio. Contra el `app/main.py` original, 5 de ellas fallan (perdida de datos e identificacion), confirmando la regresion.
+  - `pytest tests --ignore=tests/test_basic_flow.py`: 109 passed, 10 failed. Los 10 fallos son preexistentes en `tests/test_liquidacion_integration.py` (su `DummyRequest` no tiene `url`, que usa `base.html`); mismo listado antes y despues del cambio.
+  - Chrome headless con la pagina real renderizada del caso del incidente: aviso visible desde la carga, boton deshabilitado; al elegir CONSUMIBLE el aviso desaparece y el boton se habilita; al limpiar vuelve a bloquearse.
+- Pendiente: `tests/test_basic_flow.py` (lento en este entorno, con algunos `F` observados en la ejecucion parcial) no termino al cierre de esta sesion; no hay resultado final registrado. Revisar antes de commit: `.venv/bin/python -m pytest tests/test_basic_flow.py -q`.
+
+## 2026-12-11 | tool: Claude Code | verificacion previa al commit de FIX-LIQ-01
+- Objetivo: cerrar la verificacion de `tests/test_basic_flow.py` y comparar contra el commit original `cdab059`, sin commit ni push.
+- Metodo: worktree temporal detach en `cdab059`; cada test ejecutado de forma individual en ambos arboles (130 tests); causa de cada fallo con `--tb=line` en el arbol original.
+- Resultados (identicos en original y modificado):
+  - 102 pasan, 25 fallan, 3 se cuelgan (timeout de 60 s).
+  - Regresiones introducidas por el cambio: 0.
+  - Fallos y causas observadas:
+    - 1 defecto de codigo preexistente: `Requisicion` sin atributo `updated_at` (`app/main.py:1593`, prueba de metricas de home).
+    - 9 con `401 == 303` en el helper `login`: el seed de `test_basic_flow.py` no crea el usuario `jefe.bodega`, que usan 7 de ellas; las otras 2 usan `bodega.1`, cuya causa no se verifico.
+    - 2 de expectativas desfasadas con la UI: CDN de chart.js reemplazado por assets locales; nav/textos cambiados.
+    - 4-5 de texto o datos esperados distintos (timeline, historial, URL de exportacion, `puede_liquidar` en contexto).
+    - 3 `NoneType.id` en pruebas de bodega/todas-requisiciones: causa directa no confirmada, probablemente datos de seed incompletos.
+    - 2 de alerta SLA (`row-alert-bg`) y 2 de dashboard con conteos/periodos: posible dependencia de fecha (hoy 2026-12-11); no confirmado.
+  - Cuelgues en ambos arboles: `test_crear_requisicion_redirige_si_falta_receptor_designado`, `test_crear_requisicion_requiere_motivo`, `test_crear_requisicion_requiere_datos_cliente`. Volcado de `faulthandler`: hilo principal esperando en la cola del portal de anyio de `TestClient`. Causa raiz no confirmada.
+- Verificacion funcional adicional (datos sinteticos, base en memoria de `tests/test_liquidacion.py`, no produccion): 5 pruebas en `/tmp/claude-1000/verif/test_verif_liq.py`, todas pasan: pendiente + cobertura simultaneos con correccion progresiva; diferencias con confirmacion; contrasena incorrecta con recuperacion del formulario; sin escrituras parciales; escape HTML de nombre de articulo.
+- Chrome headless sobre HTML generado por el backend: correccion progresiva de cobertura y tipo confirmada.
+- Hallazgo de revision (no corregido): cuando falla el parseo de un campo, se omiten las validaciones de entero y de cobertura de ese articulo. No oculta clasificacion pendiente. Propuesta: mantener la validacion de cobertura/entero donde los valores parseables lo permitan.
+- Correccion documental: el ADR de este cambio paso de ADR-009 (colision con el ADR-009 existente del 2026-05-06) a ADR-012, con fecha 2026-12-11.
+
+## 2026-12-14 | tool: Claude Code | cierre tecnico FIX-LIQ-01 (ajustes finales)
+- Eliminado `modeField` de `recalcRow()` en `templates/liquidar.html` (sin consumidores).
+- Contraste del estado pendiente en `static/theme.css`: la regla global `table tbody tr:nth-child(even) td` usa `!important` y anulaba el fondo pendiente; se aplico `!important` solo a las propiedades del selector `.liquidacion-table tr.row-mode-pending`. Medido en Chrome headless: fondo ambar, borde del selector de 2 px y texto del hint en ambar oscuro. El estado no depende solo del color: hay texto "Pendiente", hint y mensaje global.
+- Hallazgo: la app se ve con la paleta clara (el bloque `:root, [data-theme="dark"]` de la linea ~1570 sobrescribe la paleta oscura). No hay alternador de tema; no fue posible verificar un tema oscuro distinto del que ya se muestra.
+- Pruebas permanentes nuevas en `tests/test_liquidacion.py` (4): error en el ultimo articulo sin escrituras parciales; tipo pendiente y cobertura incorrecta juntos; contrasena incorrecta conserva valores sin escribir; escape HTML del nombre del articulo en el mensaje de error. Las pruebas temporales de verificacion no incluidas: progresiva y confirmacion de diferencias (ya cubiertas por la suite existente) y una linea `or True` sin efecto.
+- Resultados: `tests/test_liquidacion.py` 82 passed. `tests/test_liquidacion_integration.py` 10 failed, 3 passed: mismas 10 de DEBT-TEST-01.
+- Chrome headless (datos sinteticos, motor en memoria): bloqueo/desbloqueo del boton en 3 pasos confirmado con el CSS final.
+- Nueva deuda separada `DEBT-APP-01`: `app/main.py:1593` usa `Requisicion.updated_at`, que no existe en el modelo. Impacto real no verificado; no corregido.

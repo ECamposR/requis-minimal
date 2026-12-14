@@ -196,3 +196,17 @@
   - Nuevo rol disponible en administracion de usuarios.
   - `/mis-requisiciones` muestra vista global solo para `logistica`.
   - El detalle registra nombre/rol/fecha del usuario que actualizo la referencia Prokey.
+
+## ADR-012 | 2026-12-11 | Clasificacion manual obligatoria en liquidacion, sin fallback silencioso
+- Contexto: un articulo sin clasificacion automatica (p. ej. `SHF - CUERPO - 2026`) mostraba el selector vacio, el frontend permitia enviar y el backend respondia "Modo de liquidacion invalido" sin identificar el articulo, perdiendo los datos de los articulos siguientes.
+- Decision:
+  - La clasificacion manual RETORNABLE/CONSUMIBLE sigue siendo deliberada para articulos no reconocidos; no se asigna automaticamente ni se amplian prefijos.
+  - El frontend no asume RETORNABLE en filas sin modo: la fila queda como pendiente, no calcula retorno esperado ni diferencia, y bloquea el boton Liquidar.
+  - El backend captura todos los valores del formulario antes de validar y acumula errores por articulo (`item_validation_errors`), sin retornos anticipados.
+  - Un modo vacio y un modo invalido enviado manualmente tienen mensajes distintos.
+- Alternativas descartadas:
+  - Asignar RETORNABLE por defecto a articulos desconocidos.
+  - Reconocer `SHF` como prefijo para resolver el caso puntual.
+- Impacto:
+  - Ninguna regla de cobertura, retorno esperado, confirmacion de diferencias, contrasena, estados o ProKey cambia.
+  - Sin cambios de esquema de base de datos.

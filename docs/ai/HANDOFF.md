@@ -1,6 +1,9 @@
 # Handoff Activo
 
 ## Cierre
+- `FIX-LIQ-01` (implementacion y verificacion tecnica completas; commit local tras autorizacion; despliegue y produccion pendientes): en `/liquidar` la clasificacion RETORNABLE/CONSUMIBLE es obligatoria por articulo en frontend y backend; el error identifica al articulo y no se pierden datos digitados. Detalle en `WORKLOG` y `DECISIONS` (ADR-012). Pendiente: revision humana y commit.
+- Pruebas preexistentes en rojo: 10 en `tests/test_liquidacion_integration.py` (su `DummyRequest` no tiene `url`). No se tocaron en este cambio.
+- `tests/test_basic_flow.py`: 102 pasan, 25 fallan y 3 se cuelgan, identico en el commit original `cdab059` y en el cambio (0 regresiones). Detalle en `WORKLOG` (2026-12-11). Deuda registrada en `DEBT-TEST-02` en `TASKS`.
 - El frente móvil de bodega ya quedó implementado, documentado y validado en `main`.
 - `Liquidar` sigue disponible solo en escritorio; en móvil queda fuera del flujo en cards y modal, reemplazado por aviso.
 - La UI consume assets locales desde `static/vendor` y ya no depende de Google Fonts ni jsDelivr para renderizar.
@@ -303,3 +306,4 @@
   - `REQ-169` completada: la liquidacion ya deja de escribir `liquidada`; ahora cierra en `pendiente_prokey` si hubo uso real y en `finalizada_sin_prokey` si todo regreso como `no usado`. Confirmar/editar referencia Prokey queda limitado al estado `pendiente_prokey`.
   - `REQ-170` completada: filtros de `Mis Requisiciones`, `Todas las Requisiciones` y `Bodega`, badges, detalle API/modal y PDF ya muestran labels semanticos reforzados (`Pendiente Prokey`, `Finalizada sin Prokey`, `Finalizada en Prokey`, `No Entregada - Finalizada`) y mantienen compatibilidad temporal con `liquidada` solo como alias de backend.
   - `REQ-171` completada: homes, paneles y conteos operativos ya usan `pendiente_prokey` / `finalizada_sin_prokey` como fuente principal; `prokey_no_aplica` queda solo como puente de compatibilidad para historico legacy aun no normalizado.
+- Deuda nueva: `DEBT-APP-01` (posible `Requisicion.updated_at` inexistente en metricas de home; investigar impacto antes de corregir).

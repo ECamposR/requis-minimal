@@ -4299,12 +4299,16 @@ async def liquidar_guardar(
     def is_effective_integer(value: float) -> bool:
         return float(value).is_integer()
 
+    # Fase 1: capturar todos los valores enviados antes de validar, para que ningún
+    # error de un artículo haga perder los datos digitados en los siguientes.
+    # Fase 2: validar cada artículo acumulando sus errores, sin retornos anticipados.
+    liquidation_modes = ("RETORNABLE", "CONSUMIBLE")
     for item in req.items:
         qty_returned_raw = str(form_data.get(f"qty_returned_{item.id}", "0")).strip() or "0"
         qty_used_raw = str(form_data.get(f"qty_used_{item.id}", "0")).strip() or "0"
         qty_not_used_raw = str(form_data.get(f"qty_not_used_{item.id}", form_data.get(f"qty_left_{item.id}", "0"))).strip() or "0"
         locked_mode = str(getattr(item, "default_mode", "") or "").strip().upper()
-        if locked_mode in ("RETORNABLE", "CONSUMIBLE"):
+        if locked_mode in liquidation_modes:
             mode_raw = locked_mode
         else:
             mode_raw = str(form_data.get(f"mode_{item.id}", "")).strip().upper()
@@ -4317,62 +4321,38 @@ async def liquidar_guardar(
             "mode": mode_raw,
             "note": note_raw,
         }
+
+        item_errors: list[str] = []
+        qty_returned: float | None = None
+        qty_used: float = 0.0
+        qty_not_used: float = 0.0
         try:
             qty_returned = parse_non_negative_float(qty_returned_raw, "Regresa")
             qty_used = parse_non_negative_float(qty_used_raw, "Usado")
             qty_not_used = parse_non_negative_float(qty_not_used_raw, "No usado")
         except ValueError as exc:
-            attach_catalog_item_defaults(req.items, db)
-            return templates.TemplateResponse(
-                "liquidar.html",
-                template_context(
-                    request,
-                    current_user,
-                    req=req,
-                    error_message=str(exc),
-                    item_incompletos=[],
-                    liquidacion_values=liquidacion_values,
-                    liquidacion_meta=liquidacion_meta,
-                ),
-                status_code=200,
-            )
-        if not bool(getattr(item, "permite_decimal", False)):
-            if not all(is_effective_integer(value) for value in (qty_returned, qty_used, qty_not_used)):
-                attach_catalog_item_defaults(req.items, db)
-                return templates.TemplateResponse(
-                    "liquidar.html",
-                    template_context(
-                        request,
-                        current_user,
-                        req=req,
-                        error_message=f"El item {item.descripcion} solo permite cantidades enteras en liquidacion",
-                        item_incompletos=[],
-                        liquidacion_values=liquidacion_values,
-                        liquidacion_meta=liquidacion_meta,
-                    ),
-                    status_code=200,
-                )
-        if mode_raw not in ("RETORNABLE", "CONSUMIBLE"):
-            attach_catalog_item_defaults(req.items, db)
-            return templates.TemplateResponse(
-                "liquidar.html",
-                template_context(
-                    request,
-                    current_user,
-                    req=req,
-                    error_message="Modo de liquidacion invalido",
-                    item_incompletos=[],
-                    liquidacion_values=liquidacion_values,
-                    liquidacion_meta=liquidacion_meta,
-                ),
-                status_code=200,
-            )
+            qty_returned = None
+            item_errors.append(f"El artículo {item.descripcion}: {exc}.")
 
-        delivered = round(float(item.cantidad_entregada or 0), 4)
-        validation_error = validar_liquidacion_item(delivered, qty_used, qty_not_used, qty_returned, mode_raw)
-        if validation_error:
+        if qty_returned is not None and not bool(getattr(item, "permite_decimal", False)):
+            if not all(is_effective_integer(value) for value in (qty_returned, qty_used, qty_not_used)):
+                item_errors.append(f"El artículo {item.descripcion} solo permite cantidades enteras en liquidación.")
+
+        if mode_raw == "":
+            item_errors.append(f"El artículo {item.descripcion} requiere que selecciones su tipo: RETORNABLE o CONSUMIBLE.")
+        elif mode_raw not in liquidation_modes:
+            item_errors.append(f"El artículo {item.descripcion} tiene un tipo no válido. Selecciona RETORNABLE o CONSUMIBLE.")
+
+        if qty_returned is not None:
+            delivered = round(float(item.cantidad_entregada or 0), 4)
+            coverage_error = validar_liquidacion_item(delivered, qty_used, qty_not_used, qty_returned, mode_raw)
+            if coverage_error:
+                item_errors.append(f"El artículo {item.descripcion}: {coverage_error}")
+
+        if item_errors:
             item_incompletos.append(item.id)
-            item_validation_errors[item.id] = validation_error
+            item_validation_errors[item.id] = " ".join(item_errors)
+            continue
 
         items_data[item.id] = {
             "qty_returned_to_warehouse": qty_returned,
@@ -4386,16 +4366,19 @@ async def liquidar_guardar(
         attach_catalog_item_defaults(req.items, db)
         return templates.TemplateResponse(
             "liquidar.html",
-                template_context(
-                    request,
-                    current_user,
-                    req=req,
-                    error_message="Hay items con cobertura o retorno inconsistente. Revisa Usado, No usado y Regresa antes de liquidar.",
-                    item_incompletos=item_incompletos,
-                    item_validation_errors=item_validation_errors,
-                    liquidacion_values=liquidacion_values,
-                    liquidacion_meta=liquidacion_meta,
+            template_context(
+                request,
+                current_user,
+                req=req,
+                error_message=(
+                    f"No se puede liquidar todavía: {len(item_incompletos)} artículo(s) requieren revisión. "
+                    "Los datos digitados se conservaron."
                 ),
+                item_incompletos=item_incompletos,
+                item_validation_errors=item_validation_errors,
+                liquidacion_values=liquidacion_values,
+                liquidacion_meta=liquidacion_meta,
+            ),
             status_code=200,
         )
 
