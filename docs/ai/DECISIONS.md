@@ -202,7 +202,8 @@
 - Decision:
   - La clasificacion manual RETORNABLE/CONSUMIBLE sigue siendo deliberada para articulos no reconocidos; no se asigna automaticamente ni se amplian prefijos.
   - El frontend no asume RETORNABLE en filas sin modo: la fila queda como pendiente, no calcula retorno esperado ni diferencia, y bloquea el boton Liquidar.
-  - El backend captura todos los valores del formulario antes de validar y acumula errores por articulo (`item_validation_errors`), sin retornos anticipados.
+  - El backend recorre los articulos en un unico bucle: captura los valores enviados de cada articulo, los valida, acumula sus errores en `item_validation_errors` y continua con las filas restantes. No hay retornos anticipados: solo responde despues de procesar todos los articulos, de modo que un error no hace perder los datos de los siguientes.
+  - Los mensajes de validacion que el servidor devuelve tras un POST rechazado (resumen y lista por articulo) se marcan en el HTML y el frontend los oculta solo para articulos que el usuario edito y que el frontend verifica como validos (tipo elegido, cobertura, enteros, cantidades completas y no negativas). Los demas mensajes del servidor, como contrasena incorrecta o confirmacion de diferencias, no se ocultan.
   - Un modo vacio y un modo invalido enviado manualmente tienen mensajes distintos.
 - Alternativas descartadas:
   - Asignar RETORNABLE por defecto a articulos desconocidos.

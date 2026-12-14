@@ -4299,9 +4299,9 @@ async def liquidar_guardar(
     def is_effective_integer(value: float) -> bool:
         return float(value).is_integer()
 
-    # Fase 1: capturar todos los valores enviados antes de validar, para que ningún
-    # error de un artículo haga perder los datos digitados en los siguientes.
-    # Fase 2: validar cada artículo acumulando sus errores, sin retornos anticipados.
+    # Un único bucle por artículo: captura sus valores enviados, los valida y acumula sus
+    # errores, y continúa con las filas restantes sin retornos anticipados. Así ningún
+    # error de un artículo hace perder los datos digitados en los siguientes.
     liquidation_modes = ("RETORNABLE", "CONSUMIBLE")
     for item in req.items:
         qty_returned_raw = str(form_data.get(f"qty_returned_{item.id}", "0")).strip() or "0"

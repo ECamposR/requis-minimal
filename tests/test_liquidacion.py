@@ -2164,3 +2164,32 @@ async def test_nombre_de_articulo_se_escapa_en_mensaje_de_error(db_session: Sess
     assert response.status_code == 200
     assert "<img src=x onerror=alert(1)>" not in html
     assert "&lt;img src=x onerror=alert(1)&gt;" in html
+
+
+@pytest.mark.anyio
+async def test_solo_los_errores_de_validacion_llevan_marca_para_ocultarse_en_cliente(db_session: Session):
+    req = _req_tres_articulos(db_session)
+    bodega = db_session.query(Usuario).filter(Usuario.username == "bodega.1").first()
+    validos = {
+        "CONCENTRADO SHF": {"returned": "1", "used": "3", "not_used": "1", "mode": "CONSUMIBLE"},
+        "SHF - CUERPO - 2026": {"returned": "4", "used": "2", "not_used": "2", "mode": "RETORNABLE"},
+        "Articulo Final Prueba": {"returned": "4", "used": "1", "not_used": "3", "mode": "RETORNABLE"},
+    }
+
+    # Error de validacion por articulo: el cliente puede comprobarlo, asi que lleva marca.
+    sin_tipo = {**validos, "SHF - CUERPO - 2026": {**validos["SHF - CUERPO - 2026"], "mode": ""}}
+    validacion = await liquidar_guardar(
+        req.id, DummyRequest(_payload_liquidacion(req, sin_tipo)), current_user=bodega, db=db_session
+    )
+    html_validacion = validacion.body.decode("utf-8")
+    assert 'role="alert" data-server-validation-summary>' in html_validacion
+    assert 'role="alert" data-server-item-errors>' in html_validacion
+
+    # Contrasena incorrecta: el cliente no puede comprobarla, no debe poder ocultarse.
+    contrasena = await liquidar_guardar(
+        req.id, DummyRequest(_payload_liquidacion(req, validos, password="incorrecta")), current_user=bodega, db=db_session
+    )
+    html_contrasena = contrasena.body.decode("utf-8")
+    assert "La contrasena no es correcta" in html_contrasena
+    assert 'role="alert" data-server-validation-summary>' not in html_contrasena
+    assert 'role="alert" data-server-item-errors>' not in html_contrasena

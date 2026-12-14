@@ -19,14 +19,14 @@
 
 <section class="panel view-panel">
     {% if error_message %}
-    <article class="liquidacion-inline-error" role="alert">
+    <article class="liquidacion-inline-error" role="alert"{% if item_validation_errors %} data-server-validation-summary{% endif %}>
         {{ error_message }}
     </article>
     {% endif %}
     {% if item_validation_errors %}
-    <ul class="liquidacion-item-errors" role="alert">
+    <ul class="liquidacion-item-errors" role="alert" data-server-item-errors>
         {% for item in req.items if item.id in item_validation_errors %}
-        <li>{{ item_validation_errors[item.id] }}</li>
+        <li data-item-id="{{ item.id }}">{{ item_validation_errors[item.id] }}</li>
         {% endfor %}
     </ul>
     {% endif %}
@@ -69,7 +69,7 @@
                     {% for item in req.items %}
                     {% set values = liquidacion_values.get(item.id, {}) if liquidacion_values else {} %}
                     {% set contexto_label = 'Instalacion inicial' if item.contexto_operacion == 'instalacion_inicial' else 'Reposicion' %}
-                    <tr data-liquidacion-row data-contexto-operacion="{{ item.contexto_operacion or '' }}" data-permite-decimal="{{ 'true' if item.permite_decimal else 'false' }}" {% if item.id in item_incompletos %}class="row-incomplete"{% endif %}>
+                    <tr data-liquidacion-row data-item-id="{{ item.id }}" data-contexto-operacion="{{ item.contexto_operacion or '' }}" data-permite-decimal="{{ 'true' if item.permite_decimal else 'false' }}" {% if item.id in item_incompletos %}class="row-incomplete"{% endif %}>
                         <td>
                             <div class="liquidacion-item-name">{{ item.descripcion }}</div>
                             <div class="liquidacion-item-meta">
@@ -244,8 +244,14 @@
             hint.textContent = messages.join(" ");
             hint.hidden = messages.length === 0;
         }
+        // Cantidades completas y no negativas: el frontend puede dar por verificada la fila.
+        const quantitiesComplete = Array.from(
+            row.querySelectorAll("input[name^='qty_returned_'], input[name^='qty_used_'], input[name^='qty_not_used_']")
+        ).every((input) => input.value.trim() !== "" && parseNum(input.value) >= 0);
         return {
+            itemId: row.dataset.itemId,
             isInvalid: modePending || !integerOk || !coverageOk,
+            verifiedValid: !(modePending || !integerOk || !coverageOk) && quantitiesComplete,
             modePending,
             decimalInvalid: !integerOk,
             coverageInvalid: !coverageOk,
@@ -260,6 +266,10 @@
         const decimalError = document.querySelector("[data-decimal-error]");
         const modeError = document.querySelector("[data-mode-error]");
         const modeErrorText = document.querySelector("[data-mode-error-text]");
+        const serverSummary = document.querySelector("[data-server-validation-summary]");
+        const serverList = document.querySelector("[data-server-item-errors]");
+        const serverSummaryOriginal = serverSummary ? serverSummary.textContent.trim() : "";
+        const editedRows = new Set();
         const getRows = () => Array.from(document.querySelectorAll("[data-liquidacion-row]"));
         let evaluateTimer = null;
 
@@ -271,6 +281,26 @@
                 evaluateTimer = null;
                 evaluateAllRows();
             }, 0);
+        };
+
+        // Los errores de validación del servidor describen el envío anterior. Se ocultan solo
+        // para artículos que el usuario editó y que el frontend ya verifica como válidos.
+        // Otros mensajes (contraseña, confirmación de diferencias) no se tocan.
+        const refreshServerMessages = (results) => {
+            if (!serverList) return;
+            const items = Array.from(serverList.querySelectorAll("li[data-item-id]"));
+            items.forEach((li) => {
+                const result = results.find((r) => r.itemId === li.dataset.itemId);
+                li.hidden = Boolean(result && editedRows.has(li.dataset.itemId) && result.verifiedValid);
+            });
+            const remaining = items.filter((li) => !li.hidden).length;
+            serverList.hidden = remaining === 0;
+            if (serverSummary) {
+                serverSummary.hidden = remaining === 0;
+                serverSummary.textContent = remaining === items.length || remaining === 0
+                    ? serverSummaryOriginal
+                    : `No se puede liquidar todavía: ${remaining} artículo(s) requieren revisión. Los datos digitados se conservaron.`;
+            }
         };
 
         const evaluateAllRows = () => {
@@ -291,6 +321,7 @@
                 }
             }
             if (submitButton) submitButton.disabled = hasInvalid;
+            refreshServerMessages(results);
             return hasInvalid;
         };
 
@@ -305,6 +336,10 @@
                     eventName,
                     (event) => {
                         if (!shouldTrack(event.target)) return;
+                        if (eventName === "input" || eventName === "change") {
+                            const row = event.target.closest("[data-liquidacion-row]");
+                            if (row) editedRows.add(row.dataset.itemId);
+                        }
                         scheduleEvaluate();
                     },
                     true
