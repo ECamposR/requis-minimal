@@ -45,11 +45,16 @@ Algunos estados intermedios o variantes pueden existir por compatibilidad histó
 - Entrega con firma y PIN.
 - Entrega parcial y resultado `no_entregada`.
 - Liquidación por ítem con alertas operativas y validaciones de cobertura.
+- Clasificación `RETORNABLE`/`CONSUMIBLE` obligatoria por ítem al liquidar (`FIX-LIQ-01`) *.
+- Encabezado de tabla persistente en la liquidación, desde 761 px de ancho (`UX-LIQ-02`) *.
+- Versionado automático de CSS, JS y logo por contenido (`FIX-STATIC-01`) *.
 - Gestión de referencia ProKey.
 - Generación de PDF de requisición.
 - Exportaciones desde vistas operativas documentadas.
 - Respaldos desde la aplicación y script de backup completo cuando aplica.
 - Monitor o dashboard operativo donde ya esté documentado en la gobernanza.
+
+\* Integrado en `main`, pendiente de despliegue en producción al 2026-12-23.
 
 ## Persistencia y respaldos
 La base operativa es SQLite. El sistema mantiene respaldos desde la aplicación para recuperación de datos y, cuando está documentado para el entorno Docker, existe además un script de respaldo completo del entorno operativo.
@@ -64,7 +69,8 @@ La aplicación incluye logging estructurado y trazabilidad por request mediante 
 - `app/main.py` concentra bastante lógica de orquestación.
 - El CSS ha crecido por evolución incremental.
 - Las migraciones SQLite requieren atención manual y validación cuidadosa.
-- Las vistas de bodega todavía no están optimizadas para móvil.
+- La liquidación se opera solo desde escritorio; las demás vistas de bodega ya tienen versión móvil.
+- La imagen Docker puede incluir `.env`, base y respaldos porque falta `.dockerignore` (`SEC-DOCKER-01`).
 
 ## Prioridad actual
 1. Ordenar la documentación.

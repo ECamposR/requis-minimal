@@ -3,7 +3,7 @@
 ## Cierre
 - `FIX-STATIC-01` (integrado en `main`, sin desplegar): las plantillas enlazan estaticos con `{{ static_url('ruta') }}` (ADR-013). Validado manualmente por el usuario el 2026-12-23 (commit `2c0f057`).
 - Siguiente paso: autorizacion del despliegue conjunto descrito en `docs/releases/DESPLIEGUE_2026-12.md`. Las pruebas preexistentes en rojo siguen como `DEBT-TEST-01` y `DEBT-TEST-02`, sin tratar en estas tareas.
-- `UX-LIQ-02` (integrado en `main`, sin desplegar): encabezado sticky en la tabla de `/liquidar`, validado manualmente por el usuario el 2026-12-23 (commit `b45148f`). Siguiente paso: autorizacion de despliegue; hasta tener versionado de estaticos, los navegadores pueden conservar el `theme.css` anterior.
+- `UX-LIQ-02` (integrado en `main`, sin desplegar): encabezado sticky en la tabla de `/liquidar`, validado manualmente por el usuario el 2026-12-23 (commit `b45148f`). Se despliega junto con `FIX-STATIC-01`, que evita que los navegadores conserven el `theme.css` anterior. Limitaciones conocidas en `WORKLOG` (2026-12-23).
 - `FIX-LIQ-01` (commit `a61c50f` publicado en `origin/main`; ajustes menores posteriores en commit aparte; pendiente de despliegue y validacion en produccion): en `/liquidar` la clasificacion RETORNABLE/CONSUMIBLE es obligatoria por articulo en frontend y backend; el error identifica al articulo y no se pierden datos digitados. Detalle en `WORKLOG` y `DECISIONS` (ADR-012). Pendiente: autorizacion de despliegue.
 - Pruebas preexistentes en rojo: 10 en `tests/test_liquidacion_integration.py` (su `DummyRequest` no tiene `url`). No se tocaron en este cambio.
 - `tests/test_basic_flow.py`: 102 pasan, 25 fallan y 3 se cuelgan, identico en el commit original `cdab059` y en el cambio (0 regresiones). Detalle en `WORKLOG` (2026-12-11). Deuda registrada en `DEBT-TEST-02` en `TASKS`.
@@ -23,7 +23,7 @@
   - La seccion vive en `templates/monitor_actividad.html`.
   - Incluye periodos extendidos, rango custom, ranking, estados de carga/error, exportacion y detalle expandible sin llamadas adicionales.
   - El correlativo del detalle expandible se renderiza como boton cuando existe `requisicion_id` y llama `window.verDetalle(requisicionId)`.
-  - `/monitor` carga `/static/app.js?v=8.0` e incluye `modal-detalle` y `modal-content` para reutilizar el modal existente.
+  - `/monitor` carga `app.js` mediante `static_url()` e incluye `modal-detalle` y `modal-content` para reutilizar el modal existente.
   - Si falta el ID o `window.verDetalle` no esta disponible, el folio se muestra como texto plano.
 - Pruebas:
   - `tests/test_basic_flow.py` contiene los casos identificados con `productos_no_utilizados`, incluyendo snapshot, API, permisos, filtros y XLSX.

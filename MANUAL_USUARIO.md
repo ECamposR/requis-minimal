@@ -84,6 +84,9 @@ Reglas clave:
 3. En `RETORNABLE`: devolución mayor a cobertura/entregado ya no bloquea; se guarda con alerta.
 4. Alertas no bloqueantes se guardan por ítem para trazabilidad.
 5. Puede liquidarse sin referencia Prokey.
+6. Si el `Tipo` aparece como `Seleccionar`, debe elegirse `RETORNABLE` o `CONSUMIBLE`; mientras falte alguno, el botón `Liquidar` permanece bloqueado y la pantalla indica qué artículos están pendientes.
+
+En listados largos, los títulos de las columnas permanecen visibles al desplazarse (en pantallas de escritorio).
 
 Resultado:
 1. Estado pasa a `liquidada`.

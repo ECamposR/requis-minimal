@@ -5072,3 +5072,15 @@
 - Hallazgos: falta `.dockerignore` (`SEC-DOCKER-01`); `FIX-LIQ-01` tambien esta pendiente de despliegue y entraria en este.
 - Procedimiento, comprobaciones y rollback en `docs/releases/DESPLIEGUE_2026-12.md`. No se desplego nada.
 - Deuda de pruebas sin cambios: `DEBT-TEST-01` y `DEBT-TEST-02`.
+
+## 2026-12-23 | tool: Claude Code | revision de la documentacion de diciembre
+- Objetivo: dejar completos los registros de `UX-LIQ-02`, `FIX-STATIC-01` y la preparacion del despliegue. Solo documentacion.
+- Trazabilidad:
+  - `UX-LIQ-02`: `e6a256b` (implementacion), `b45148f` (refinamiento visual), `2086f0e` (cierre), `e14c30f` (merge).
+  - `FIX-STATIC-01`: `2c0f057` (implementacion), `c82473d` (cierre y despliegue), `f70d386` (merge).
+- Datos que faltaban de `UX-LIQ-02`:
+  - Pruebas tras cada uno de los dos cambios: 91 pasan (83 de `test_liquidacion.py` y 8 de `test_liquidacion_model.py`); 10 fallan en integracion (DEBT-TEST-01).
+  - Limitaciones: no probado en Firefox ni Safari (`overflow: clip` requiere Safari 16 o superior); un contenido mas ancho que la tabla se recortaria en lugar de mostrar scroll horizontal (no ocurrio en las pruebas); al retroceder con `Shift+Tab` un campo podria quedar bajo el encabezado; entre 780 y 1024 px la barra ocupa de 142 a 156 px y deja menos espacio para las filas.
+- Correcciones: `HANDOFF` (referencia a `app.js?v=8.0` y nota de cache obsoletas); `ESTADO_ACTUAL` (indicaba que bodega no tenia version movil, completada en mayo de 2026).
+- Actualizados: `README.md` (uso de `static_url()`, pruebas y despliegue), `docs/ESTADO_ACTUAL.md` y `MANUAL_USUARIO.md` (tipo obligatorio y encabezado persistente).
+- Discrepancias previas sin tratar: `README` y el manual describen `liquidada` como estado resultante, mientras el codigo usa `pendiente_prokey` y `finalizada_sin_prokey`; `EPIC-UI-07` figura como `todo` con subtareas `done`; puerto de Caddy `8081` en compose frente a `80` en ADR-004.
