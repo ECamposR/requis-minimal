@@ -5042,3 +5042,9 @@
 - Verificacion (Chrome headless, datos sinteticos en memoria): 3 y 40 items; anchos 780/1024/1366/1920; roles bodega, admin y jefe_bodega; alineacion de columnas, liberacion al final de la tabla y textos largos sin recorte.
 - No verificado: Firefox y Safari; uso manual en el entorno real.
 - Sin cambios en backend, reglas, calculos ni persistencia. Sin despliegue.
+
+## 2026-12-23 | tool: Claude Code | UX-LIQ-02: refinamiento visual del encabezado persistente
+- El usuario valido el funcionamiento; el cambio no se veia al inicio por cache del navegador.
+- Solo CSS en `static/theme.css` (`>=761px`, solo `.liquidacion-table`): separacion de 0.5rem con la barra, esquinas superiores redondeadas, linea y sombra inferior, y mascara blanca que oculta las filas que pasan por detras de la barra. La mascara es invisible en la posicion original porque `overflow: clip` la recorta.
+- Verificacion: Chrome headless, 3 y 40 items, anchos 780/1024/1366/1920; 700 px sin encabezado persistente, como antes.
+- Hallazgo de cache (sin implementar): `/static` se sirve con ETag/Last-Modified pero sin `Cache-Control`; `style.css` y `theme.css` no llevan version y `app.js` usa `?v=8.0` manual.
