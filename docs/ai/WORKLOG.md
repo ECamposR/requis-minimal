@@ -5064,3 +5064,11 @@
   - Rendimiento medido: menos de 1 ms al iniciar y unos 3 microsegundos por enlace.
 - No verificado: imagen Docker, Caddy y navegador real.
 - Sin merge, push ni despliegue.
+
+## 2026-12-23 | tool: Claude Code | cierre de FIX-STATIC-01 y preparacion de despliegue
+- Validacion manual satisfactoria del usuario sobre `2c0f057`, en ventana normal y con recargas convencionales: el hash de `theme.css` paso de `f7716c470dab` a `fc7c76c04d74` al modificarlo y volvio al original al revertir; los demas recursos conservaron el suyo.
+- Integracion en `main` y push a `origin/main`, autorizados por el usuario.
+- Revision de Docker y Caddy: sin incompatibilidades. Ensayo en contenedores locales con datos sinteticos (`cdab059` -> nueva version -> rollback): estaticos 200 con hash correcto a traves de Caddy, 304 por ETag, inicio de sesion y 7 vistas correctas, mismo esquema de base en las tres fases.
+- Hallazgos: falta `.dockerignore` (`SEC-DOCKER-01`); `FIX-LIQ-01` tambien esta pendiente de despliegue y entraria en este.
+- Procedimiento, comprobaciones y rollback en `docs/releases/DESPLIEGUE_2026-12.md`. No se desplego nada.
+- Deuda de pruebas sin cambios: `DEBT-TEST-01` y `DEBT-TEST-02`.
