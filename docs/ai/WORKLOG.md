@@ -5048,3 +5048,7 @@
 - Solo CSS en `static/theme.css` (`>=761px`, solo `.liquidacion-table`): separacion de 0.5rem con la barra, esquinas superiores redondeadas, linea y sombra inferior, y mascara blanca que oculta las filas que pasan por detras de la barra. La mascara es invisible en la posicion original porque `overflow: clip` la recorta.
 - Verificacion: Chrome headless, 3 y 40 items, anchos 780/1024/1366/1920; 700 px sin encabezado persistente, como antes.
 - Hallazgo de cache (sin implementar): `/static` se sirve con ETag/Last-Modified pero sin `Cache-Control`; `style.css` y `theme.css` no llevan version y `app.js` usa `?v=8.0` manual.
+
+## 2026-12-23 | tool: Claude Code | cierre de UX-LIQ-02
+- Validacion manual satisfactoria del usuario sobre el commit `b45148f` (funcionamiento y resultado visual). Tarea aprobada.
+- Integracion de `fix/sticky-liquidacion-header` en `main` y push a `origin/main`, autorizados por el usuario. Sin despliegue.
