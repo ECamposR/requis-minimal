@@ -1,6 +1,7 @@
 # Handoff Activo
 
 ## Cierre
+- `FIX-STATIC-01` (rama `fix/static-assets-versioning`, sin merge ni despliegue): las plantillas enlazan estaticos con `{{ static_url('ruta') }}` (ADR-013). Siguiente paso: validacion manual del usuario. Conviene desplegarlo junto con `UX-LIQ-02`.
 - `UX-LIQ-02` (integrado en `main`, sin desplegar): encabezado sticky en la tabla de `/liquidar`, validado manualmente por el usuario el 2026-12-23 (commit `b45148f`). Siguiente paso: autorizacion de despliegue; hasta tener versionado de estaticos, los navegadores pueden conservar el `theme.css` anterior.
 - `FIX-LIQ-01` (commit `a61c50f` publicado en `origin/main`; ajustes menores posteriores en commit aparte; pendiente de despliegue y validacion en produccion): en `/liquidar` la clasificacion RETORNABLE/CONSUMIBLE es obligatoria por articulo en frontend y backend; el error identifica al articulo y no se pierden datos digitados. Detalle en `WORKLOG` y `DECISIONS` (ADR-012). Pendiente: autorizacion de despliegue.
 - Pruebas preexistentes en rojo: 10 en `tests/test_liquidacion_integration.py` (su `DummyRequest` no tiene `url`). No se tocaron en este cambio.

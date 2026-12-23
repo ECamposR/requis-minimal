@@ -60,6 +60,7 @@ from .database import (
 )
 from .logging_utils import clear_request_id, set_request_id, setup_logging
 from .models import CatalogoItem, Item, Requisicion, Usuario
+from .static_assets import StaticAssets
 
 load_dotenv()
 setup_logging()
@@ -71,6 +72,8 @@ app = FastAPI(title=os.getenv("APP_NAME", "Sistema de Requisiciones MVP"))
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
+static_assets = StaticAssets("static")
+templates.env.globals["static_url"] = static_assets.url
 
 DEPARTAMENTOS_VALIDOS = ["Cuentas", "Ventas", "Bodega", "Admon", "Logistica"]
 CATALOGO_HEADERS = {"nombre", "item", "producto", "descripcion"}
@@ -744,6 +747,11 @@ async def request_validation_exception_handler(request: Request, exc: RequestVal
 @app.on_event("startup")
 def startup_migrations() -> None:
     run_migrations()
+
+
+@app.on_event("startup")
+def startup_static_assets() -> None:
+    static_assets.warm_up()
 
 
 def normalize_catalog_name(value: str) -> str:

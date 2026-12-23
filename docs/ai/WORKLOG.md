@@ -5052,3 +5052,15 @@
 ## 2026-12-23 | tool: Claude Code | cierre de UX-LIQ-02
 - Validacion manual satisfactoria del usuario sobre el commit `b45148f` (funcionamiento y resultado visual). Tarea aprobada.
 - Integracion de `fix/sticky-liquidacion-header` en `main` y push a `origin/main`, autorizados por el usuario. Sin despliegue.
+
+## 2026-12-23 | tool: Claude Code | FIX-STATIC-01: versionado automatico de estaticos (ADR-013)
+- Objetivo: evitar que el navegador siga usando CSS/JS anteriores tras una actualizacion.
+- Cambio: nuevo `app/static_assets.py` y helper `static_url()` registrado en `app/main.py`; 15 referencias migradas en 10 plantillas; eliminado `app.js?v=8.0`. Se ajusto la asercion de `tests/test_basic_flow.py` que fijaba esa version manual.
+- Pruebas (copias aisladas, sin tocar la base local):
+  - `tests/test_static_assets.py` (nuevo): 7 pasan. `test_liquidacion.py`: 83 pasan. `test_liquidacion_model.py`: 8. `test_admin_users.py`: 11. `test_admin_catalog_items.py`: 9.
+  - `test_basic_flow.py`: 102 pasan y 25 fallan, prueba por prueba igual que en `main` (DEBT-TEST-02). Las 3 que se cuelgan se excluyeron en ambas versiones.
+  - `test_liquidacion_integration.py`: 10 fallan y 3 pasan (DEBT-TEST-01).
+  - Uvicorn real con `--reload`: al editar `theme.css` cambia solo su URL, sin reiniciar el proceso; recursos con 200 y revalidacion por ETag con 304.
+  - Rendimiento medido: menos de 1 ms al iniciar y unos 3 microsegundos por enlace.
+- No verificado: imagen Docker, Caddy y navegador real.
+- Sin merge, push ni despliegue.
