@@ -1,6 +1,7 @@
 # Handoff Activo
 
 ## Cierre
+- `UX-LIQ-02` (integrado en `main`, sin desplegar): encabezado sticky en la tabla de `/liquidar`, validado manualmente por el usuario el 2026-12-23 (commit `b45148f`). Siguiente paso: autorizacion de despliegue; hasta tener versionado de estaticos, los navegadores pueden conservar el `theme.css` anterior.
 - `FIX-LIQ-01` (commit `a61c50f` publicado en `origin/main`; ajustes menores posteriores en commit aparte; pendiente de despliegue y validacion en produccion): en `/liquidar` la clasificacion RETORNABLE/CONSUMIBLE es obligatoria por articulo en frontend y backend; el error identifica al articulo y no se pierden datos digitados. Detalle en `WORKLOG` y `DECISIONS` (ADR-012). Pendiente: autorizacion de despliegue.
 - Pruebas preexistentes en rojo: 10 en `tests/test_liquidacion_integration.py` (su `DummyRequest` no tiene `url`). No se tocaron en este cambio.
 - `tests/test_basic_flow.py`: 102 pasan, 25 fallan y 3 se cuelgan, identico en el commit original `cdab059` y en el cambio (0 regresiones). Detalle en `WORKLOG` (2026-12-11). Deuda registrada en `DEBT-TEST-02` en `TASKS`.

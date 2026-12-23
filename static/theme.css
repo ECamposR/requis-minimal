@@ -596,6 +596,73 @@ table tbody tr:hover td {
     margin: 0;
 }
 
+/* Encabezado persistente de la tabla de liquidacion.
+   overflow: clip recorta igual que auto/hidden, pero no crea un contenedor de
+   scroll, que es lo que anula position: sticky. Bajo 761px se conserva el
+   comportamiento anterior (scroll horizontal, sin encabezado persistente).
+   --liquidacion-sticky-top es el borde inferior de la barra (lo mide liquidar.html). */
+@media (min-width: 761px) {
+    .table-wrap.liquidacion-table-wrap,
+    table.liquidacion-table {
+        overflow: clip;
+    }
+
+    .liquidacion-table thead th {
+        --liq-head-radius: 14px;
+        --liq-head-tint: linear-gradient(var(--table-header-bg), var(--table-header-bg));
+        position: sticky;
+        /* 0.5rem de aire entre la barra superior y el encabezado. */
+        top: calc(var(--liquidacion-sticky-top, 93px) + 0.5rem);
+        z-index: 2;
+        /* --table-header-bg es translucido: se apoya sobre blanco para que sea opaco. */
+        background: var(--liq-head-tint), #fff !important;
+        box-shadow: inset 0 -1px 0 var(--border);
+    }
+
+    /* Esquinas superiores redondeadas tambien al quedar fijo. Se pintan en el fondo
+       (blanco fuera del arco) para que las filas no asomen por la esquina. */
+    .liquidacion-table thead th:first-child {
+        background:
+            radial-gradient(circle at 100% 100%, transparent calc(var(--liq-head-radius) - 0.5px), #fff var(--liq-head-radius))
+                0 0 / var(--liq-head-radius) var(--liq-head-radius) no-repeat,
+            var(--liq-head-tint), #fff !important;
+    }
+
+    .liquidacion-table thead th:last-child {
+        background:
+            radial-gradient(circle at 0 100%, transparent calc(var(--liq-head-radius) - 0.5px), #fff var(--liq-head-radius))
+                100% 0 / var(--liq-head-radius) var(--liq-head-radius) no-repeat,
+            var(--liq-head-tint), #fff !important;
+    }
+
+    /* Ambos cubren todo el ancho desde la primera celda; el overflow: clip de la
+       tabla recorta el sobrante. */
+    .liquidacion-table thead th:first-child::before,
+    .liquidacion-table thead th:first-child::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        width: 100vw;
+    }
+
+    /* Oculta las filas que pasan por detras de la barra superior. En su posicion
+       original queda fuera de la tabla y, por tanto, recortado e invisible. */
+    .liquidacion-table thead th:first-child::before {
+        bottom: 100%;
+        /* 4px extra: margen para bordes y redondeos hasta el tope de la ventana. */
+        height: calc(var(--liquidacion-sticky-top, 93px) + 0.5rem + 4px);
+        background: #fff;
+    }
+
+    /* Sombra inferior sutil, con el mismo tono de --shadow. */
+    .liquidacion-table thead th:first-child::after {
+        top: 100%;
+        height: 8px;
+        background: linear-gradient(rgba(29, 73, 129, 0.15), transparent);
+        pointer-events: none;
+    }
+}
+
 .liquidacion-table td[data-ocupo],
 .liquidacion-table td[data-delta] {
     text-align: center;
