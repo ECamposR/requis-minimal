@@ -19,7 +19,7 @@ Ensayado el 2026-12-23 en contenedores locales (Podman) con el `Dockerfile` y `C
 
 Riesgos existentes, no causados por este cambio:
 - **No hay `.dockerignore`**: `COPY . .` incluye en la imagen `.env`, `data/` (base productiva) y `backups/` si estan en la carpeta. No publicar ni compartir la imagen. Tarea `SEC-DOCKER-01`.
-- El compose de Caddy publica `8081`; README y ADR-004 indican `80`. Confirmar el puerto real.
+- El compose de Caddy publica `8081`; ADR-004 indica `80`. Confirmar el puerto real.
 
 ## 1. Comprobaciones previas (no modifican nada)
 Ejecutar todo en el servidor, desde la raiz del repo y en la misma sesion de terminal.

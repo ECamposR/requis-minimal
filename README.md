@@ -180,7 +180,15 @@ Uso exclusivo para entorno local/desarrollo. No usar como credenciales operativa
 pip install -r requirements.txt -r requirements-dev.txt
 pytest -q tests/test_basic_flow.py
 pytest -q tests/test_liquidacion.py
+pytest -q tests/test_static_assets.py
 ```
+Hay pruebas que ya fallaban antes de estos cambios; ver `DEBT-TEST-01` y `DEBT-TEST-02` en `docs/ai/TASKS.md`.
+
+## Recursos estáticos (CSS, JS, imágenes)
+- En las plantillas, enlazarlos siempre con `{{ static_url('theme.css') }}`; no escribir `/static/...` ni versiones manuales.
+- La URL incluye un identificador calculado del contenido (`theme.css?v=...`): cambia solo cuando cambia el archivo, y el navegador descarga entonces la versión nueva.
+- Los cambios de CSS/JS se ven con una recarga normal, sin reiniciar Uvicorn.
+- Implementación en `app/static_assets.py`; decisión en `docs/ai/DECISIONS.md` (ADR-013).
 
 ## PDF de liquidación
 - Endpoint: `GET /requisiciones/{id}/pdf`
@@ -256,6 +264,7 @@ OUTPUT_DIR=/srv/backups/requisiciones ./scripts/backup_docker_prod.sh
 Revisar decisiones y pasos en:
 - `docs/ai/DECISIONS.md` (ADR-004)
 - `docs/LAN_DEPLOY.md`
+- `docs/releases/DESPLIEGUE_2026-12.md` (procedimiento preparado, pendiente de autorización)
 
 ## Gobernanza multi-IA
 Fuente de continuidad operativa:
