@@ -5034,3 +5034,11 @@
 - Contraste de `.liquidacion-inline-error-mode` y `.liquidacion-item-errors`: medido en Chrome headless con composicion de fondos sobre los estilos efectivos. El texto efectivo es `rgb(15, 23, 42)` sobre blanco, relacion 17,85:1 (minimo 4,5:1). Los colores declarados `#ffe9bf` y `#ffc3cf` no son los que se renderizan: los anulan reglas globales de la paleta clara (`li { color: var(--ui-text) }` y reglas con `!important`). No se modifico `static/theme.css`.
 - Observacion sin tratar (fuera de alcance): el frontend no marca como invalida una cantidad negativa; solo la bloquean `min="0"` del navegador al enviar y el backend.
 - No se desplego ni se reinicio nada. Sin cambios en reglas de liquidacion, catalogo, persistencia ni esquema. DEBT-TEST-01, DEBT-TEST-02 y DEBT-APP-01 intactas.
+
+## 2026-12-23 | tool: Claude Code | UX-LIQ-02: encabezado persistente en liquidacion
+- Objetivo: mantener visibles los titulos de columna de `/liquidar` al desplazarse en listados largos.
+- Causa: `.table-wrap` (`overflow-x: auto`) y `table` (`overflow: hidden`) creaban contenedores de scroll que anulan `position: sticky`.
+- Cambio (solo `>=761px` y solo esta tabla): `overflow: clip` en contenedor y tabla; `thead th` sticky con fondo opaco; JS minimo en `liquidar.html` que publica el borde inferior de la barra superior (su altura varia de 79 a 156 px segun ancho y rol). El desplazamiento lo resuelve CSS.
+- Verificacion (Chrome headless, datos sinteticos en memoria): 3 y 40 items; anchos 780/1024/1366/1920; roles bodega, admin y jefe_bodega; alineacion de columnas, liberacion al final de la tabla y textos largos sin recorte.
+- No verificado: Firefox y Safari; uso manual en el entorno real.
+- Sin cambios en backend, reglas, calculos ni persistencia. Sin despliegue.

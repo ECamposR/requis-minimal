@@ -3,6 +3,7 @@
 Estados: `todo` | `in_progress` | `done` | `blocked`
 
 ## Gobernanza / Continuidad
+- `UX-LIQ-02` | `in_progress` | Encabezado persistente en la tabla de `/liquidar` (escritorio, >=761px). Implementado en rama `fix/sticky-liquidacion-header`; pendiente de validacion del usuario, merge y despliegue.
 - `DEBT-TEST-01` | `todo` | Deuda tecnica independiente: 10 pruebas preexistentes en `tests/test_liquidacion_integration.py` fallan en el commit original `cdab059` y tambien despues de FIX-LIQ-01. Causa confirmada: el `DummyRequest` de ese archivo no tiene `url`, que usa `base.html` (`jinja2.UndefinedError`). Corregir en una tarea aparte, sin mezclarla con la incidencia de liquidacion.
 - `DEBT-TEST-02` | `todo` | Deuda tecnica independiente: `tests/test_basic_flow.py` tiene 25 fallos y 3 cuelgues preexistentes, identicos en `cdab059`. Incluye un defecto de codigo (`Requisicion.updated_at` inexistente en `app/main.py:1593`), 9 pruebas con `401` en login (el seed no crea `jefe.bodega`; 2 usan `bodega.1`, sin verificar), expectativas desfasadas con la UI y cuelgues de `TestClient`. Corregir en tarea aparte.
 - `DEBT-APP-01` | `todo` | Posible defecto funcional: `app/main.py:1593` (metricas de home) usa `Requisicion.updated_at`, atributo que no existe en el modelo (falla `test_home_muestra_metricas_por_estado_para_usuario` en cdab059). Requiere investigar su impacto real en produccion antes de corregir. No verificado en datos reales.

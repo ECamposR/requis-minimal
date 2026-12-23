@@ -51,7 +51,7 @@
         <span data-mode-error-text></span>
     </article>
     <form method="POST" action="/liquidar/{{ req.id }}" data-liquidacion-form>
-        <div class="table-wrap">
+        <div class="table-wrap liquidacion-table-wrap">
             <table class="table-compact liquidacion-table">
                 <thead>
                     <tr>
@@ -369,5 +369,20 @@
     }
 
     bindLiquidacion();
+
+    // La altura de la barra superior cambia segun ancho, rol y nombre de usuario:
+    // se publica para que el encabezado sticky de la tabla quede justo debajo.
+    // Solo mide; el desplazamiento lo resuelve CSS.
+    (function publishStickyOffset() {
+        const header = document.querySelector(".app-header");
+        const wrap = document.querySelector(".liquidacion-table-wrap");
+        const nav = header?.querySelector("nav");
+        if (!nav || !wrap || !("ResizeObserver" in window)) return;
+        new ResizeObserver(() => {
+            // Hasta el borde visible de la barra, sin su margen inferior transparente.
+            const offset = Math.floor(nav.getBoundingClientRect().bottom - header.getBoundingClientRect().top);
+            wrap.style.setProperty("--liquidacion-sticky-top", `${offset}px`);
+        }).observe(header, { box: "border-box" });
+    })();
 </script>
 {% endblock %}

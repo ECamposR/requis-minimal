@@ -596,6 +596,26 @@ table tbody tr:hover td {
     margin: 0;
 }
 
+/* Encabezado persistente de la tabla de liquidacion.
+   overflow: clip recorta igual que auto/hidden, pero no crea un contenedor de
+   scroll, que es lo que anula position: sticky. Bajo 761px se conserva el
+   comportamiento anterior (scroll horizontal, sin encabezado persistente).
+   --liquidacion-sticky-top es el borde inferior de la barra (lo mide liquidar.html). */
+@media (min-width: 761px) {
+    .table-wrap.liquidacion-table-wrap,
+    table.liquidacion-table {
+        overflow: clip;
+    }
+
+    .liquidacion-table thead th {
+        position: sticky;
+        top: var(--liquidacion-sticky-top, 93px);
+        z-index: 2;
+        /* --table-header-bg es translucido: se apoya sobre blanco para que sea opaco. */
+        background: linear-gradient(var(--table-header-bg), var(--table-header-bg)), #fff !important;
+    }
+}
+
 .liquidacion-table td[data-ocupo],
 .liquidacion-table td[data-delta] {
     text-align: center;
