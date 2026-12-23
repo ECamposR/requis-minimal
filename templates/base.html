@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Requisiciones{% endblock %}</title>
-    <link rel="stylesheet" href="/static/vendor/fonts/montserrat.css">
-    <link rel="stylesheet" href="/static/vendor/fonts/material-symbols.css">
-    <link rel="stylesheet" href="/static/vendor/pico/pico.min.css">
-    <link rel="stylesheet" href="/static/style.css">
-    <link rel="stylesheet" href="/static/theme.css">
+    <link rel="stylesheet" href="{{ static_url('vendor/fonts/montserrat.css') }}">
+    <link rel="stylesheet" href="{{ static_url('vendor/fonts/material-symbols.css') }}">
+    <link rel="stylesheet" href="{{ static_url('vendor/pico/pico.min.css') }}">
+    <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('theme.css') }}">
 </head>
 <body class="{% if request.url.path == '/' %}route-home{% endif %}">
 {% if request.url.path != '/login' %}

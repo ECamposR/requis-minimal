@@ -3,6 +3,9 @@
 Estados: `todo` | `in_progress` | `done` | `blocked`
 
 ## Gobernanza / Continuidad
+- `FIX-STATIC-01` | `done` | Versionado automatico de estaticos por hash de contenido (`static_url()`, ADR-013). Validado manualmente por el usuario (2026-12-23) e integrado en `main`; pendiente de despliegue.
+- `DEPLOY-2026-12` | `blocked` | Desplegar juntos `UX-LIQ-02` y `FIX-STATIC-01` (incluye tambien `FIX-LIQ-01`). Procedimiento en `docs/releases/DESPLIEGUE_2026-12.md`; espera autorizacion explicita del usuario.
+- `SEC-DOCKER-01` | `todo` | No existe `.dockerignore`: `COPY . .` incluye `.env`, `data/` y `backups/` en la imagen si estan en la carpeta. Agregarlo en una tarea aparte; mientras tanto, no publicar ni compartir la imagen.
 - `UX-LIQ-02` | `done` | Encabezado persistente en la tabla de `/liquidar` (escritorio, >=761px), con refinamiento visual. Validado manualmente por el usuario (2026-12-23) e integrado en `main`; pendiente de despliegue.
 - `DEBT-TEST-01` | `todo` | Deuda tecnica independiente: 10 pruebas preexistentes en `tests/test_liquidacion_integration.py` fallan en el commit original `cdab059` y tambien despues de FIX-LIQ-01. Causa confirmada: el `DummyRequest` de ese archivo no tiene `url`, que usa `base.html` (`jinja2.UndefinedError`). Corregir en una tarea aparte, sin mezclarla con la incidencia de liquidacion.
 - `DEBT-TEST-02` | `todo` | Deuda tecnica independiente: `tests/test_basic_flow.py` tiene 25 fallos y 3 cuelgues preexistentes, identicos en `cdab059`. Incluye un defecto de codigo (`Requisicion.updated_at` inexistente en `app/main.py:1593`), 9 pruebas con `401` en login (el seed no crea `jefe.bodega`; 2 usan `bodega.1`, sin verificar), expectativas desfasadas con la UI y cuelgues de `TestClient`. Corregir en tarea aparte.

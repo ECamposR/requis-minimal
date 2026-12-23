@@ -2340,7 +2340,7 @@ def test_productos_no_utilizados_template_reutiliza_modal_de_requisicion():
 
     assert 'id="modal-detalle"' in template
     assert 'id="modal-content"' in template
-    assert '<script src="/static/app.js?v=8.0"></script>' in template
+    assert "{{ static_url('app.js') }}" in template
     assert 'typeof window.verDetalle !== "function"' in template
     assert "window.verDetalle(requisicionId)" in template
 

@@ -211,3 +211,19 @@
 - Impacto:
   - Ninguna regla de cobertura, retorno esperado, confirmacion de diferencias, contrasena, estados o ProKey cambia.
   - Sin cambios de esquema de base de datos.
+
+## ADR-013 | 2026-12-23 | Versionado de estaticos por hash de contenido
+- Contexto: `/static` se sirve sin `Cache-Control` y los CSS se enlazaban sin version, por lo que el navegador podia seguir usando un archivo anterior tras una actualizacion (ocurrio con `theme.css` en UX-LIQ-02). `app.js` dependia de un `?v=8.0` manual repetido en 7 plantillas.
+- Decision:
+  - `app/static_assets.py` genera `/static/<ruta>?v=<12 caracteres del SHA-256>`; las plantillas usan `{{ static_url('ruta') }}`.
+  - Los hashes se calculan al iniciar y quedan en memoria. En cada uso solo se consultan fecha y tamano del archivo; el contenido se relee unicamente si cambiaron.
+  - Mismo comportamiento en desarrollo y produccion, sin variable de entorno: `uvicorn --reload` solo vigila `.py`, y un modo por entorno podria quedar mal configurado.
+  - Un recurso ausente devuelve la URL sin version y registra un aviso, sin romper la pagina.
+- Alternativas descartadas:
+  - Version manual: depende de recordarla.
+  - `Cache-Control: no-cache` en `/static`: funciona, pero revalida cada recurso en cada carga.
+  - Hash solo al iniciar: en desarrollo obligaria a reiniciar tras cada cambio de CSS/JS.
+- Impacto:
+  - Regla: no escribir `/static/...` directamente en plantillas (lo vigila `tests/test_static_assets.py`).
+  - Sin dependencias nuevas ni cambios de logica de negocio, rutas o cabeceras HTTP.
+  - Las fuentes referenciadas dentro de los CSS de `static/vendor/fonts` no se versionan; si se reemplaza una, debe cambiar su nombre.
